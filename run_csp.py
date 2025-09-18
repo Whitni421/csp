@@ -7,7 +7,7 @@ if __name__ == "__main__":
         print("Usage: python run_csp.py <problem.csp>")
         sys.exit(1)
     csp = parse_cs4300(sys.argv[1])
-    gen = solve_backtracking_with_trace(csp)
+    gen = solve_backtracking_with_trace(csp, select_mrv=True)
     try:
         sol, steps, stats = next(gen)
         print(f"Solution #1: {sol}")

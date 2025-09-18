@@ -69,7 +69,7 @@ def c_add10(x: str, y: str, cin: str, z: str, cout: str) -> Constraint:
     return Constraint(scope, pred, f"add10({x},{y},{cin}->{z},{cout})")
 
 # ---------- Simple solver (BT + forward checking) ----------
-def solve_backtracking(csp: CSP, var_order: Optional[List[str]]=None) -> Iterable[Assignment]:
+def solve_backtracking(csp: CSP, var_order: Optional[List[str]]=None, *, select_mrv: bool = False) -> Iterable[Assignment]:
     domains = {v: list(ds) for v, ds in csp.domains.items()}
     order = var_order or list(domains.keys())
     cons_by_var: Dict[str, List[Constraint]] = {v: [] for v in domains}
@@ -87,17 +87,22 @@ def solve_backtracking(csp: CSP, var_order: Optional[List[str]]=None) -> Iterabl
         return True
 
     def backtrack(idx: int):
-        if idx == len(order):
+        if len(assignment) == len(order):
             yield dict(assignment)
             return
-        v = order[idx]
+        # choose next variable (MRV if enabled)
+        if select_mrv:
+            unassigned_vars = [vv for vv in order if vv not in assignment]
+            v = min(unassigned_vars, key=lambda vv: len(domains[vv]))
+        else:
+            v = next(vv for vv in order if vv not in assignment)
         for val in domains[v]:
             assignment[v] = val
             if consistent_with_local(v, assignment):
                 # forward check
                 pruned = []
                 ok = True
-                for w in order[idx+1:]:
+                for w in [vv for vv in order if vv not in assignment and vv != v]:
                     removed = []
                     for vv in list(domains[w]):
                         assignment[w] = vv
@@ -118,7 +123,7 @@ def solve_backtracking(csp: CSP, var_order: Optional[List[str]]=None) -> Iterabl
     yield from backtrack(0)
 
 
-def solve_backtracking_with_trace(csp: CSP, var_order: Optional[List[str]] = None) -> Iterable[Tuple[Assignment, List[Tuple[int, str, int]], Dict[str, int]]]:
+def solve_backtracking_with_trace(csp: CSP, var_order: Optional[List[str]] = None, *, select_mrv: bool = False) -> Iterable[Tuple[Assignment, List[Tuple[int, str, int]], Dict[str, int]]]:
     domains = {v: list(ds) for v, ds in csp.domains.items()}
     order = var_order or list(domains.keys())
     cons_by_var: Dict[str, List[Constraint]] = {v: [] for v in domains}
@@ -142,14 +147,19 @@ def solve_backtracking_with_trace(csp: CSP, var_order: Optional[List[str]] = Non
         return True
 
     def backtrack(idx: int):
-        if idx == len(order):
+        if len(assignment) == len(order):
             traced = [(i + 1, var, val) for i, (var, val) in enumerate(current_trace)]
             stats = dict(counters)
             stats["failed_total"] = counters["failed_local"] + counters["failed_fc"]
             stats["backtracks"] = stats["failed_total"]
             yield (dict(assignment), traced, stats)
             return
-        v = order[idx]
+        # choose next variable (MRV if enabled)
+        if select_mrv:
+            unassigned_vars = [vv for vv in order if vv not in assignment]
+            v = min(unassigned_vars, key=lambda vv: len(domains[vv]))
+        else:
+            v = next(vv for vv in order if vv not in assignment)
         for val in domains[v]:
             assignment[v] = val
             counters["tried"] += 1
@@ -158,7 +168,7 @@ def solve_backtracking_with_trace(csp: CSP, var_order: Optional[List[str]] = Non
                 # forward check
                 pruned = []
                 ok = True
-                for w in order[idx+1:]:
+                for w in [vv for vv in order if vv not in assignment and vv != v]:
                     removed = []
                     for vv in list(domains[w]):
                         assignment[w] = vv
