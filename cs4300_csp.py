@@ -118,7 +118,7 @@ def solve_backtracking(csp: CSP, var_order: Optional[List[str]]=None) -> Iterabl
     yield from backtrack(0)
 
 
-def solve_backtracking_with_trace(csp: CSP, var_order: Optional[List[str]] = None) -> Iterable[Tuple[Assignment, List[Tuple[int, str, int]]]]:
+def solve_backtracking_with_trace(csp: CSP, var_order: Optional[List[str]] = None) -> Iterable[Tuple[Assignment, List[Tuple[int, str, int]], Dict[str, int]]]:
     domains = {v: list(ds) for v, ds in csp.domains.items()}
     order = var_order or list(domains.keys())
     cons_by_var: Dict[str, List[Constraint]] = {v: [] for v in domains}
@@ -129,6 +129,11 @@ def solve_backtracking_with_trace(csp: CSP, var_order: Optional[List[str]] = Non
 
     assignment: Assignment = {}
     current_trace: List[Tuple[str, int]] = []
+    counters: Dict[str, int] = {
+        "tried": 0,            # attempted assignments (variable=value tried)
+        "failed_local": 0,     # rejected by immediate local consistency
+        "failed_fc": 0,        # rejected due to forward-checking domain wipeout
+    }
 
     def consistent_with_local(v: str, a: Assignment) -> bool:
         for c in cons_by_var[v]:
@@ -139,11 +144,15 @@ def solve_backtracking_with_trace(csp: CSP, var_order: Optional[List[str]] = Non
     def backtrack(idx: int):
         if idx == len(order):
             traced = [(i + 1, var, val) for i, (var, val) in enumerate(current_trace)]
-            yield (dict(assignment), traced)
+            stats = dict(counters)
+            stats["failed_total"] = counters["failed_local"] + counters["failed_fc"]
+            stats["backtracks"] = stats["failed_total"]
+            yield (dict(assignment), traced, stats)
             return
         v = order[idx]
         for val in domains[v]:
             assignment[v] = val
+            counters["tried"] += 1
             current_trace.append((v, val))
             if consistent_with_local(v, assignment):
                 # forward check
@@ -165,8 +174,16 @@ def solve_backtracking_with_trace(csp: CSP, var_order: Optional[List[str]] = Non
                 # undo pruning
                 for w, removed in pruned:
                     domains[w].extend(removed)
+                if not ok:
+                    counters["failed_fc"] += 1
+            else:
+                counters["failed_local"] += 1
             current_trace.pop()
             del assignment[v]
+            if not consistent_with_local(v, assignment):
+                # Note: this branch won't execute here because v was deleted.
+                # We count local failures above when they happen.
+                pass
 
     yield from backtrack(0)
 

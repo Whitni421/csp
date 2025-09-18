@@ -7,12 +7,17 @@ if __name__ == "__main__":
         print("Usage: python run_csp.py <problem.csp>")
         sys.exit(1)
     csp = parse_cs4300(sys.argv[1])
-    any_sol = False
-    for i, (sol, steps) in enumerate(solve_backtracking_with_trace(csp), 1):
-        any_sol = True
-        print(f"Solution #{i}: {sol}")
+    gen = solve_backtracking_with_trace(csp)
+    try:
+        sol, steps, stats = next(gen)
+        print(f"Solution #1: {sol}")
         print("Steps (order of assignments leading to this solution):")
         for step_idx, var, val in steps:
             print(f"  {step_idx:02d}. {var} = {val}")
-    if not any_sol:
+        print("\nSearch metrics:")
+        print(f"  attempted assignments: {stats['tried']}")
+        print(f"  failed (local):        {stats['failed_local']}")
+        print(f"  failed (fwd-check):    {stats['failed_fc']}")
+        print(f"  failed total/backtracks: {stats['failed_total']}")
+    except StopIteration:
         print("No solutions.")
